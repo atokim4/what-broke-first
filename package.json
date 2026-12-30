@@ -1,0 +1,39 @@
+{
+  "name": "fieldnotes-2026",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A 2026 engineering archive whose search only quotes its own entries",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --maxWorkers=2",
+    "cli": "tsx bin/fieldnotes.ts",
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "embed": "tsx scripts/embed-archive.ts",
+    "verify:ledger": "tsx scripts/verify-ledger.ts"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@fontsource-variable/newsreader": "^6.0.3",
+    "@fontsource/ibm-plex-mono": "^6.0.2",
+    "@huggingface/transformers": "^4.4.0",
+    "@types/node": "^22.13.0",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "playwright-core": "^1.66.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.2",
+    "vite": "^7.3.8",
+    "vitest": "^5.1.2"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  }
+}

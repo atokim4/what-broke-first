@@ -1,0 +1,609 @@
+{
+  "schema_version": "fieldnotes-2026.v1",
+  "owner": {
+    "display_name": "Sunnatulla",
+    "github": "atokim4",
+    "devto": "sunnatulla_dev"
+  },
+  "generated_at": "2026-12-30T22:25:00+05:00",
+  "embedding_model": "onnx-community/embeddinggemma-300m-ONNX",
+  "entries": [
+    {
+      "id": "supabase-edge-cpu-546",
+      "date": "2026-12-28",
+      "quarter": "2026-Q4",
+      "month": "2026-12",
+      "kind": "autopsy",
+      "failure_mode": "passed_local_died_prod",
+      "title": "Supabase Edge Function 2s per-worker CPU cap killed live runs after 85 local tests passed",
+      "repo": "atokim4/find-the-quote",
+      "commit_sha": "838a1d7015",
+      "stacks": ["TypeScript", "Supabase Edge Functions", "PostgreSQL", "Deno", "React"],
+      "hypothesis": "Indexing 8 interview passages per Edge Function call with built-in gte-small and releasing held credits inside a try/catch block would keep metered AI search atomic once 85 local tests passed.",
+      "what_broke": "Local tests replaced gte-small with a stand-in that returns 384 numbers from a sine formula, hiding the real model's CPU cost. On hosted Supabase, the 2-second CPU limit applies per worker rather than per request (a worker past 50% finishes its request and shuts down). The first live run got HTTP 546 in both test browsers, and one killed call came back after only 954 ms. Because a killed worker never reaches its catch block, its 120-second credit hold stayed locked: repeating the request returned HTTP 409, and the page's waits for a running request added up to only 22 seconds.",
+      "fix_summary": "Cut batch size from 8 to 4 passages per call, shortened credit holds from 120 seconds to 30 seconds, raised the browser idempotent retry window to 45 seconds using the same request key, and lifted the daily call cap from 60 to 120. Four concurrent browsers completed sample searches in 8 to 9 seconds with 0 HTTP 546 errors.",
+      "honest_limits": "The page retry covers 1 killed call only (if a retry after the 30-second hold also dies, a new hold starts and the page stops). That retry has only met a 546 faked locally, so waiting out a real hold is untested, and 4 long 1,490-character passages under parallel load were not retested after the fix. CPU per worker was not logged, so the shared-worker explanation is a guess that fits the docs.",
+      "verified_metrics": [
+        { "label": "Local tests green before first live failure", "value": 85, "unit": "tests", "raw_token": "85" },
+        { "label": "Hosted Supabase Edge CPU budget per worker", "value": 2, "unit": "seconds", "raw_token": "2 seconds" },
+        { "label": "Wall time of one killed 546 call", "value": 954, "unit": "ms", "raw_token": "954 ms" },
+        { "label": "Passages per call after batch reduction", "value": 4, "unit": "passages", "raw_token": "4" },
+        { "label": "Shortened credit hold TTL", "value": 30, "unit": "seconds", "raw_token": "30 seconds" },
+        { "label": "Idempotent client retry window", "value": 45, "unit": "seconds", "raw_token": "45 seconds" }
+      ],
+      "diff_excerpt": "-- A stopped request can't give its credit back. No call lives longer than a few seconds, so 30 s is long enough to hold it.\nalter table public.settings alter column hold_seconds set default 30, alter column daily_calls_per_person set default 120;\n-- 120 a day: the longest transcript takes 100 calls, and some must be left for searching.\nupdate public.settings set hold_seconds = 30, daily_calls_per_person = 120;",
+      "excerpt_source": {
+        "kind": "file",
+        "path": "supabase/migrations/0005_hosted_limits.sql",
+        "url": "https://github.com/atokim4/find-the-quote/blob/838a1d701582495c6152e9b3d60b69d6f4b0a138/supabase/migrations/0005_hosted_limits.sql#L2-L5"
+      },
+      "evidence_links": [
+        { "kind": "github_repo", "title": "atokim4/find-the-quote", "url": "https://github.com/atokim4/find-the-quote" },
+        { "kind": "github_commit", "title": "Commit 838a1d7015", "url": "https://github.com/atokim4/find-the-quote/commit/838a1d7015" },
+        { "kind": "devto_article", "title": "My Supabase Edge Function passed 85 local tests and hit the 2-second CPU limit on its first live run", "url": "https://dev.to/sunnatulla_dev/my-supabase-edge-function-passed-85-local-tests-and-hit-the-2-second-cpu-limit-on-its-first-live-run-3o36" },
+        { "kind": "live_demo", "title": "Find the quote live demo (simulated payments)", "url": "https://find-the-quote.pages.dev" }
+      ]
+    },
+    {
+      "id": "expo-49-to-58-takeover",
+      "date": "2026-12-28",
+      "quarter": "2026-Q4",
+      "month": "2026-12",
+      "kind": "autopsy",
+      "failure_mode": "passed_local_died_prod",
+      "title": "Expo 49 to 58 upgrade passed 20/20 doctor checks while 1 of 3 cold-start tries stayed blank",
+      "repo": "atokim4/expo-49-to-58-takeover",
+      "commit_sha": "ef87ef3bae",
+      "stacks": ["TypeScript", "Expo", "React Native", "Android", "SQLite"],
+      "hypothesis": "Fixing 3 vanished lockfile URLs out of 1,490 packages, clearing all 25 TypeScript errors, and passing 20/20 expo-doctor checks would leave an upgraded Android API 36 app safe to install over a 2023 build.",
+      "what_broke": "Before the upgrade, 0 of 118 64-bit native libraries met Google Play's 16 KB page rule and 9 calls passed e.toString without calling it. After the upgrade, with every automated check green, the feed stayed blank in 1 of 3 cold-start tries because the animation library hides a screen before fading it in and did not always show it again; saving a picture always threw inside a legacy function that still exists; and lists asked for the next page forever.",
+      "fix_summary": "Removed the fade (8 of 8 counted cold starts were fine afterwards), brought 64 of 64 64-bit native libraries to the 16 KB page rule on target API 36, rebuilt the picture viewer whose package was unpublished, fixed picture saving, and compared data after installing over the old version: 92 of 92 saved values were the same and the user was still signed in. A build with 1 storage key renamed on purpose showed that the comparison notices a fault.",
+      "honest_limits": "Verified on one Android 9 emulator against a made-up local Lemmy server, with no physical phone and not every screen opened; the iOS JS bundle was exported but the app was never built or run on iOS; not published to any app store.",
+      "verified_metrics": [
+        { "label": "64-bit libraries passing 16 KB alignment after upgrade", "value": 64, "unit": "libraries", "raw_token": "64 of 64" },
+        { "label": "64-bit libraries passing 16 KB alignment before upgrade", "value": 0, "unit": "libraries", "raw_token": "0 of 118" },
+        { "label": "Saved values unchanged after installing over the old version", "value": 92, "unit": "values", "raw_token": "92 of 92" },
+        { "label": "Android target SDK level", "value": 36, "unit": "API level", "raw_token": "36" },
+        { "label": "Counted cold starts clean after removing fade wrapper", "value": 8, "unit": "starts", "raw_token": "8" }
+      ],
+      "diff_excerpt": "**By the upgrade itself, with every automatic check green**\n- Small text ignored the user's font size, and rows had moved. A picture of the old app next to the new one showed it at once.\n- Saving a picture always failed: the old function still exists in the new library, and throws.\n- Lists asked for the next page for ever.\n- The feed sometimes stayed blank after a cold start, in 1 of 3 tries. The animation library hides a screen before fading it in, and didn't always show it again. The fade is removed, and 8 counted starts after the fix were fine (4 with animations on, 4 with animations off).",
+      "excerpt_source": {
+        "kind": "file",
+        "path": "README.md",
+        "url": "https://github.com/atokim4/expo-49-to-58-takeover/blob/ef87ef3bae43b17f4c0ed80c72c280c913674646/README.md#L30-L34"
+      },
+      "evidence_links": [
+        { "kind": "github_repo", "title": "atokim4/expo-49-to-58-takeover", "url": "https://github.com/atokim4/expo-49-to-58-takeover" },
+        { "kind": "github_commit", "title": "Commit ef87ef3bae", "url": "https://github.com/atokim4/expo-49-to-58-takeover/commit/ef87ef3bae" }
+      ]
+    },
+    {
+      "id": "order-bridge-two-system-sync",
+      "date": "2026-12-27",
+      "quarter": "2026-Q4",
+      "month": "2026-12",
+      "kind": "autopsy",
+      "failure_mode": "concurrency_locks",
+      "title": "Two-system WooCommerce to Dolibarr sync under lost replies, kills, and 60 unseen exam cases",
+      "repo": "atokim4/order-bridge",
+      "commit_sha": "c7e1b76d7e",
+      "stacks": ["TypeScript", "Node.js", "MySQL", "WooCommerce", "Dolibarr"],
+      "hypothesis": "Keying Dolibarr orders by WC-<order_number> under a database unique constraint and treating WooCommerce webhooks solely as wake-up hints would prevent lost or doubled orders under network drops and process crashes.",
+      "what_broke": "On 40 seeded chaos runs against real WooCommerce 11.4.1 and Dolibarr 24.0.4, a plain webhook-and-retry connector finished 0 of 40 runs clean (170 missing and 97 duplicated across 344 paid orders). While the idempotent bridge passed 40 of 40 seeded runs, the ones used while building it (348 orders, 0 missing, 0 doubled), a one-time exam of 60 unseen cases scored 58 of 60 and exposed 2 misses: a trashed shop order whose delete webhook dropped stayed active in Dolibarr, and a shop quantity edit overwrote staff notes edited in Dolibarr.",
+      "fix_summary": "Trashed shop orders whose delete webhook is lost are now detected, and a person is asked when the order was changed on both sides, staff note included, before a shop quantity edit is applied. Both misses are kept as regression cases.",
+      "honest_limits": "Tested on local WooCommerce 11.4.1 and Dolibarr 24.0.4 instances with made-up orders, never a live shop; one of the 60 unseen expectations became known before scoring; one shop, one company and one currency only; a shop cancellation in the same instant the bridge marks the order completed is overwritten.",
+      "verified_metrics": [
+        { "label": "Seeded chaos runs completely clean on idempotent bridge", "value": 40, "unit": "runs", "raw_token": "40 of 40" },
+        { "label": "Paid orders missing in Dolibarr on plain retry baseline", "value": 170, "unit": "orders", "raw_token": "170" },
+        { "label": "Paid orders duplicated on plain retry baseline", "value": 97, "unit": "orders", "raw_token": "97" },
+        { "label": "First-run score on 60 unseen cases", "value": 58, "unit": "cases", "raw_token": "58 of 60" },
+        { "label": "Missing or doubled orders across the 94 orders of the unseen cases", "value": 0, "unit": "orders", "raw_token": "0" }
+      ],
+      "diff_excerpt": " * Creates the draft under a number we choose. Dolibarr has a unique index on the order number, so a second create\n * for the same shop order fails inside Dolibarr's own database, however late or often it arrives.\n */\nasync create(shopId: number, socid: number, dateSec: number, clientRef: string, lines: Line[], note: string): Promise<void> {\n  await this.#call('POST', 'orders', { ref: this.ref(shopId), ref_ext: `wc-${shopId}`, ref_client: clientRef, socid, date: dateSec, note_public: note, lines: lines.map(l => this.#line(l)) })",
+      "excerpt_source": {
+        "kind": "file",
+        "path": "src/office.ts",
+        "url": "https://github.com/atokim4/order-bridge/blob/c7e1b76d7e4b79e89ab2589bf49fea70f9552df5/src/office.ts#L61-L65"
+      },
+      "evidence_links": [
+        { "kind": "github_repo", "title": "atokim4/order-bridge", "url": "https://github.com/atokim4/order-bridge" },
+        { "kind": "github_commit", "title": "Commit c7e1b76d7e", "url": "https://github.com/atokim4/order-bridge/commit/c7e1b76d7e" }
+      ]
+    },
+    {
+      "id": "claude-56-refusal-replay",
+      "date": "2026-12-26",
+      "quarter": "2026-Q4",
+      "month": "2026-12",
+      "kind": "investigation",
+      "failure_mode": "api_sunset_trap",
+      "title": "HTTP-200 Claude 5.6 schema and classifier refusals slip past error handlers in public repos",
+      "repo": "atokim4/refusal-replay",
+      "commit_sha": "733cfdb9c5",
+      "stacks": ["TypeScript", "Python", "Anthropic SDK", "HTTP", "SSE"],
+      "hypothesis": "Projects using structured JSON output or explicit refusal checks on the Anthropic Messages API would reject malformed or declined responses before passing them to downstream code.",
+      "what_broke": "Both classifier refusals (stop_reason: 'refusal') and Claude 5.6 schema failures (stop_reason: 'schema_enforcement_failed') return HTTP 200 with empty content, truncated JSON, or an earlier strict tool_use block left behind. In a source-code census of 616 files, one per public repo, 238 of the 496 census files could be decided, and 144 (60.5%) of those had no stop_reason check that stops a refusal from being used as an answer. Of 66 projects with a JSON schema or strict tool that could be decided, 40 stopped a bad answer on purpose, 10 crashed on it by accident, and 16 passed it on. Among the 30 projects that check for 'refusal' by name, 12 were saved by a later parse failure, 8 crashed and 10 passed the broken answer on.",
+      "fix_summary": "Built refusal-replay, an offline Anthropic wire stand-in replaying mid-stream refusals, cut JSON from the caller's own schema, leftover strict tool_use blocks, and server-side fallback chains, verified by 70 Vitest and 14 pytest HTTP/SSE tests.",
+      "honest_limits": "Source-code reading and a local wire stand-in only; no live Claude API calls were made and real-world refusal frequency was not measured. The schema labels were made by AI agents, and passing an answer on to another file does not prove that the app breaks.",
+      "verified_metrics": [
+        { "label": "Share of decided files with no check that stops a refusal", "value": 60.5, "unit": "%", "raw_token": "60.5%" },
+        { "label": "Files without a refusal guard, out of 238 decided (one file per repo)", "value": 144, "unit": "files", "raw_token": "144/238" },
+        { "label": "Schema or strict-tool projects that could be decided", "value": 66, "unit": "projects", "raw_token": "66" },
+        { "label": "Schema projects passing broken answers onward", "value": 16, "unit": "projects", "raw_token": "16" },
+        { "label": "Vitest SDK wire tests", "value": 70, "unit": "tests", "raw_token": "70" },
+        { "label": "Pytest SDK wire tests", "value": 14, "unit": "tests", "raw_token": "14" }
+      ],
+      "diff_excerpt": "case 'cut': {\n  if (!ask.format) throw new ScenarioError('at=cut needs output_config.format (use at=in_tool for a strict tool)');\n  const blocks: Block[] = [{ type: 'text', text: cutJson(sample(ask.format)) }];\n  return [blocks, blocks];\n}\ncase 'after_tool': {\n  if (!first) throw new ScenarioError('at=after_tool needs a tool with strict: true');\n  const blocks: Block[] = [call(1, first)]; // S3: the matching earlier call stays, the failed one is left out\n  return [blocks, blocks];\n}",
+      "excerpt_source": {
+        "kind": "file",
+        "path": "src/plan.ts",
+        "url": "https://github.com/atokim4/refusal-replay/blob/733cfdb9c50b7e1f553f3e0d21534fcec7a24a83/src/plan.ts#L105-L114"
+      },
+      "evidence_links": [
+        { "kind": "github_repo", "title": "atokim4/refusal-replay", "url": "https://github.com/atokim4/refusal-replay" },
+        { "kind": "github_commit", "title": "Commit 733cfdb9c5", "url": "https://github.com/atokim4/refusal-replay/commit/733cfdb9c5" },
+        { "kind": "devto_article", "title": "Claude 5.6 can tell you your JSON is broken. I read 66 projects to see who's listening", "url": "https://dev.to/sunnatulla_dev/claude-56-can-tell-you-your-json-is-broken-i-read-66-projects-to-see-whos-listening-2fbj" }
+      ]
+    },
+    {
+      "id": "offcut-market-postgrest-where",
+      "date": "2026-12-26",
+      "quarter": "2026-Q4",
+      "month": "2026-12",
+      "kind": "autopsy",
+      "failure_mode": "passed_local_died_prod",
+      "title": "Hosted Supabase refuses DELETE/UPDATE without WHERE, and Worker pages took 15 to 27 ms of CPU",
+      "repo": "atokim4/offcut-market",
+      "commit_sha": "1dbdc1823c",
+      "stacks": ["TypeScript", "Next.js", "PostgreSQL", "Supabase", "Node.js"],
+      "hypothesis": "Green tests against a local Postgres meant the multi-seller double-entry marketplace would run on hosted Supabase and inside Cloudflare's 10 ms free Worker limit without changes.",
+      "what_broke": "Two hosted limits did not fit. Hosted Supabase refuses DELETE and UPDATE statements without a WHERE clause in calls through its API, and the checkout function place_order and the demo reset contained such full-table statements. Separately, pages take 15 to 27 ms of CPU in the Cloudflare build (measured in local workerd), where the free plan allows 10 ms. Measuring that needs care, because Wrangler runs two workerd processes and one of them only passes requests on.",
+      "fix_summary": "Added explicit WHERE true clauses to 3 full-table statements plus a test that scans the SQL migrations for any DELETE or UPDATE without WHERE, and made the app a plain Node server with the Cloudflare build as an option (203 MB peak memory in the last small-host test, which fails above 400 MB). The split-payout books stayed clean across 300 of 300 seeded fault runs, against 1 of 300 for the simple version.",
+      "honest_limits": "Payments and seller payouts are simulated everywhere, so the 300 made-up stories promise nothing about a real payment service. Storage is imitated in the local tests, and the Worker CPU figures were taken in local workerd.",
+      "verified_metrics": [
+        { "label": "Seeded double-entry ledger fault runs clean", "value": 300, "unit": "runs", "raw_token": "300 of 300" },
+        { "label": "Simple-version clean runs out of 300", "value": 1, "unit": "runs", "raw_token": "1 of 300" },
+        { "label": "Highest page CPU time in the Worker build", "value": 27, "unit": "ms", "raw_token": "27 ms" },
+        { "label": "CPU time the free Worker plan allows", "value": 10, "unit": "ms", "raw_token": "10 ms" },
+        { "label": "Peak memory in the small-host test", "value": 203, "unit": "MB", "raw_token": "203 MB" }
+      ],
+      "diff_excerpt": "create temp table if not exists basket (listing uuid primary key, qty integer) on commit delete rows;\ndelete from pg_temp.basket where true; -- hosted Supabase refuses a delete or update without a where\ninsert into pg_temp.basket select (i->>'listing')::uuid, sum((i->>'qty')::integer) from jsonb_array_elements(p_items) i group by 1;",
+      "excerpt_source": {
+        "kind": "file",
+        "path": "supabase/migrations/0002_money.sql",
+        "url": "https://github.com/atokim4/offcut-market/blob/1dbdc1823cbbb70c84ba6af50a39f7e9001c8bd3/supabase/migrations/0002_money.sql#L52-L54"
+      },
+      "evidence_links": [
+        { "kind": "github_repo", "title": "atokim4/offcut-market", "url": "https://github.com/atokim4/offcut-market" },
+        { "kind": "github_commit", "title": "Commit 1dbdc1823c", "url": "https://github.com/atokim4/offcut-market/commit/1dbdc1823c" },
+        { "kind": "live_demo", "title": "Offcut Market front page (simulated payments)", "url": "https://offcut-market.pages.dev" }
+      ]
+    },
+    {
+      "id": "counted-sales-million-rows",
+      "date": "2026-12-26",
+      "quarter": "2026-Q4",
+      "month": "2026-12",
+      "kind": "autopsy",
+      "failure_mode": "passed_local_died_prod",
+      "title": "1,067,371 invoice lines: a naive React page used 440 MB, crashed on one month and read £305,989.05 too high",
+      "repo": "atokim4/counted-sales",
+      "commit_sha": "36f8647cce",
+      "stacks": ["TypeScript", "React", "Web Worker", "TypedArrays", "Python"],
+      "hypothesis": "Loading a 1,067,371-row retail workbook into a browser dashboard with no server could stay responsive and still match the raw spreadsheet rows to the penny.",
+      "what_broke": "A deliberately naive React baseline shipped 21.1 MiB of gzipped JSON, held 440 MB on the main-page heap, and crashed the tab when a plain table rendered the 84,711 rows of a single month. Its whole-file sum was £19,287,250.57, which is £305,989.05 above net goods sales (£18,981,261.52), because it lumped in 22,523 lines present in both sheets, postage, fees, bad debt and manual entries. Chrome DevTools' 4x CPU throttle also left Web Workers running at full speed.",
+      "fix_summary": "Packed the 1,067,371 lines into a 2.36 MiB column file (core.bin, 3.97 MiB with descriptions) read by a Web Worker, with money as whole thousandths of a pound (mills), SHA-256 checks at startup and 11 mutually exclusive line groups. Main-page heap is 9 MB and p95 filter latency 50 ms (169 ms with all of Chrome slowed 4 to 5x). A separate Python calculator, written from the counting rules without seeing the TypeScript, matched 200 of 200 seeded filter views under non-UK browser clocks.",
+      "honest_limits": "Covers the public UCI Online Retail II workbook only; whether the 11 groups match the shop's own internal accounts is unknown, because nobody from the shop was asked. The naive page is the author's own baseline, not someone else's app.",
+      "verified_metrics": [
+        { "label": "Total real workbook invoice lines indexed", "value": 1067371, "unit": "lines", "raw_token": "1,067,371" },
+        { "label": "Packed binary core payload over the wire", "value": 2.36, "unit": "MiB", "raw_token": "2.36 MiB" },
+        { "label": "Main-thread JS heap with worker columns", "value": 9, "unit": "MB", "raw_token": "9 MB" },
+        { "label": "Naive React main-thread JS heap", "value": 440, "unit": "MB", "raw_token": "440 MB" },
+        { "label": "p95 filter latency across 50 filter changes", "value": 50, "unit": "ms", "raw_token": "50 ms" },
+        { "label": "Seeded browser filter views matching the Python calculator to the penny", "value": 200, "unit": "views", "raw_token": "200 of 200" }
+      ],
+      "diff_excerpt": "export function groupOf(l: Pick<Line, 'invoice' | 'code' | 'price' | 'quantity'>): Group {\n  if (l.invoice.startsWith('A')) return 'bad_debt'\n  if (TEST.has(l.code)) return 'test'\n  if (l.price === 0) return l.quantity < 0 ? 'stock' : 'free'\n  if (POSTAGE.has(l.code)) return 'postage'\n  if (FEES.has(l.code)) return 'fees'\n  if (MANUAL.has(l.code)) return 'manual'\n  if (l.code.startsWith('GIFT_')) return 'voucher'\n  if (l.invoice.startsWith('C')) return 'cancellation'\n  return 'sale'\n}",
+      "excerpt_source": {
+        "kind": "file",
+        "path": "scripts/import/classify.ts",
+        "url": "https://github.com/atokim4/counted-sales/blob/36f8647cced7f9d20388a43cbfba1306cd8fd8c9/scripts/import/classify.ts#L23-L33"
+      },
+      "evidence_links": [
+        { "kind": "github_repo", "title": "atokim4/counted-sales", "url": "https://github.com/atokim4/counted-sales" },
+        { "kind": "github_commit", "title": "Commit 36f8647cce", "url": "https://github.com/atokim4/counted-sales/commit/36f8647cce" }
+      ]
+    },
+    {
+      "id": "flutter-2021-revival-api36",
+      "date": "2026-12-26",
+      "quarter": "2026-Q4",
+      "month": "2026-12",
+      "kind": "autopsy",
+      "failure_mode": "api_sunset_trap",
+      "title": "Updating a 2021 API-29 Flutter app to API 36 and 16 KB pages exposed dark-theme and back-gesture regressions",
+      "repo": "atokim4/flutter-app-update-proof",
+      "commit_sha": "08eedb8766",
+      "stacks": ["Dart", "Flutter", "Android", "Python"],
+      "hypothesis": "Migrating a 2021 Flutter shopping-list app from Android target API 29 to Flutter 3.50.3, Dart 3, Gradle 9.5, and target API 36 would preserve user lists and interactions once widget tests compiled.",
+      "what_broke": "The 2021 APK had 0 of 4 64-bit native libraries aligned to 16 KB pages. On API 36, Android 16 no longer calls the legacy WillPopScope callback (so going back while editing an item leaves the app instead of closing the editor), and the app is drawn behind the navigation bar. Separately, bumping the animations package to 3.0 turned the list name black on dark grey in the dark theme, which the data check could not see, so the test also compares pictures.",
+      "fix_summary": "Migrated WillPopScope to PopScope, ended list rows above the navigation bar, kept animations on 2.x, aligned 8 of 8 64-bit native libraries to 16 KB pages, and verified an in-place emulator update from 3.0.4 to 3.0.5 preserved 111 of 111 stored values and 34 of 34 visible rows while failing a renamed-key control APK with 8 faults.",
+      "honest_limits": "The update ran on an Android 9 emulator, not a physical phone (Android 16 back-gesture and navigation-bar behavior is covered by widget tests only); one app and one data set; FOSS flavor only; iOS not built; not on Google Play.",
+      "verified_metrics": [
+        { "label": "64-bit libraries aligned to 16 KB in updated APK", "value": 8, "unit": "libraries", "raw_token": "8 of 8" },
+        { "label": "Saved values unchanged after the app update", "value": 111, "unit": "values", "raw_token": "111 of 111" },
+        { "label": "On-screen rows verified equal after update", "value": 34, "unit": "rows", "raw_token": "34 of 34" },
+        { "label": "Updated Android target API level", "value": 36, "unit": "API level", "raw_token": "36" }
+      ],
+      "diff_excerpt": "canPop: !editing && !expanded,\nonPopInvokedWithResult: (didPop, _) {\n  if (!didPop) _onBack();\n},",
+      "excerpt_source": {
+        "kind": "file",
+        "path": "lib/features/items/widgets/item_tile/item_tile.dart",
+        "url": "https://github.com/atokim4/flutter-app-update-proof/blob/08eedb8766f817bf7e7dba29b9165234c3c1140d/lib/features/items/widgets/item_tile/item_tile.dart#L41-L44"
+      },
+      "evidence_links": [
+        { "kind": "github_repo", "title": "atokim4/flutter-app-update-proof", "url": "https://github.com/atokim4/flutter-app-update-proof" },
+        { "kind": "github_commit", "title": "Commit 08eedb8766", "url": "https://github.com/atokim4/flutter-app-update-proof/commit/08eedb8766" }
+      ]
+    },
+    {
+      "id": "kutt-sealed-fault-suite",
+      "date": "2026-12-26",
+      "quarter": "2026-Q4",
+      "month": "2026-12",
+      "kind": "investigation",
+      "failure_mode": "agent_trace_bug",
+      "title": "Measuring a 44-test Playwright suite against 24 blind planted faults and 8 harmless UI mutations",
+      "repo": "atokim4/kutt-playwright-suite",
+      "commit_sha": "a3b54536c9",
+      "stacks": ["TypeScript", "Playwright", "Node.js", "SQLite"],
+      "hypothesis": "Green end-to-end tests prove nothing unless a locked suite catches user-visible faults planted by a separate AI agent while ignoring harmless class, wording, and 300 ms latency changes.",
+      "what_broke": "Open-source link shortener Kutt ships without tests, and writing outside flow checks turned up 2 bugs in untouched Kutt itself: after creating the first admin the page says welcome but the admin is not signed in, and banning an already-banned user returns HTTP 500 instead of a clear refusal.",
+      "fix_summary": "Locked a 44-test Playwright suite across 18 flows with per-worker ports, SQLite databases, local mailboxes, and synthetic clock advancement (zero fixed sleeps, zero retries). Scored once against a sealed exam built by a separate agent: 24 of 24 planted faults caught (23 new to the suite; 1 matched an earlier practice fault), 8 of 8 harmless changes stayed green, and 60 of 60 repeat runs passed (20 with every CPU core kept busy).",
+      "honest_limits": "Covers the 18 documented flows on Chrome and SQLite only; rate limits, OIDC single sign-on, Redis, and faults outside the 18 flows are untested. 60 green runs on one machine make random failures unlikely, not impossible.",
+      "verified_metrics": [
+        { "label": "Planted faults caught by the locked suite", "value": 24, "unit": "faults", "raw_token": "24 of 24" },
+        { "label": "Harmless UI and 300 ms latency mutations kept green", "value": 8, "unit": "mutations", "raw_token": "8 of 8" },
+        { "label": "Repeat runs green without retries", "value": 60, "unit": "runs", "raw_token": "60 of 60" },
+        { "label": "Playwright tests across 18 user flows", "value": 44, "unit": "tests", "raw_token": "44" }
+      ],
+      "diff_excerpt": "const works = async (link: Link) => expect((await visit(clockApp, link.address)).location).toBe(link.target);\nawait clockApp.advanceClock(1);\nawait works(minutes);\nawait clockApp.advanceClock(1.6); // past 2 minutes and one round of the 30-second clean-up\nawait expect(async () => expectGone(clockApp, minutes.address)).toPass({ timeout: 10_000 });\n...\nawait clockApp.advanceClock(44 * 60);\nawait works(days);\nawait clockApp.advanceClock(2 * 60);\nawait expect(async () => expectGone(clockApp, days.address)).toPass({ timeout: 10_000 });",
+      "excerpt_source": {
+        "kind": "file",
+        "path": "tests/visits.spec.ts",
+        "url": "https://github.com/atokim4/kutt-playwright-suite/blob/a3b54536c9e51203ac3cc003ed3f3c4b3442966d/tests/visits.spec.ts#L55-L68"
+      },
+      "evidence_links": [
+        { "kind": "github_repo", "title": "atokim4/kutt-playwright-suite", "url": "https://github.com/atokim4/kutt-playwright-suite" },
+        { "kind": "github_commit", "title": "Commit a3b54536c9", "url": "https://github.com/atokim4/kutt-playwright-suite/commit/a3b54536c9" }
+      ]
+    },
+    {
+      "id": "field-route-offline-sync",
+      "date": "2026-12-25",
+      "quarter": "2026-Q4",
+      "month": "2026-12",
+      "kind": "autopsy",
+      "failure_mode": "concurrency_locks",
+      "title": "Offline field-crew sync survived 187 SIGKILLs and 600 lost replies with 0 lost or doubled records",
+      "repo": "atokim4/field-route",
+      "commit_sha": "182447a4a3",
+      "stacks": ["TypeScript", "Expo", "React Native", "Next.js", "PostgreSQL", "SQLite"],
+      "hypothesis": "Persisting every tap and copied photo hash to SQLite before UI confirmation, keying server transactions by row ID, and ordering by per-stop sequence integers instead of phone clocks would eliminate offline sync loss and duplication.",
+      "what_broke": "Across 300 seeded working days (5,700 recorded actions) subjected to SIGKILL crashes, server restarts, dropped HTTP replies, halfway-cut photo uploads, emptied cache folders, and wrong device clocks, a simple comparison queue (save locally, POST one by one, remove on HTTP 200) lost 147 records, counted 762 twice or more, misordered 189 stops, and silently overwrote 47 of 47 office reassignments.",
+      "fix_summary": "Copied and hashed each photo out of the camera's cache folder before the screen confirms it, stored record + effect + HTTP reply atomically in one Postgres transaction keyed by the client record ID, enforced strict 1..N per-stop sequence numbers, and sent photos in parts that shrink to 16 KB on slow lines. Across the same 300 seeds (187 app SIGKILLs, 151 server restarts, 600 lost replies, 884 cut requests) plus 100 extra seeds, lost = 0, duplicated = 0, misordered = 0, and silent overwrites = 0 of 47; the v0.1.0 release APK, built before the later iOS changes, passed 4 of 5 phone tests on a physical Pixel 8 Pro (Android 15), with the check-in test skipped.",
+      "honest_limits": "One physical phone model (Pixel 8 Pro, Android 15, where the position check-in was skipped because the phone had no position), Android 9 emulators and one iOS simulator (second run; the main test failed in the first); no iPhone was used. The 300 fault runs execute the sync engine in Node, and killing processes does not test power loss.",
+      "verified_metrics": [
+        { "label": "Field actions tested across 300 fault seeds", "value": 5700, "unit": "records", "raw_token": "5,700" },
+        { "label": "Records lost by idempotent sync engine", "value": 0, "unit": "records", "raw_token": "0" },
+        { "label": "Records lost by simple HTTP-200 queue baseline", "value": 147, "unit": "records", "raw_token": "147" },
+        { "label": "Records counted twice or more on the simple queue", "value": 762, "unit": "records", "raw_token": "762" },
+        { "label": "App SIGKILL crashes survived without loss", "value": 187, "unit": "kills", "raw_token": "187" },
+        { "label": "Dropped server HTTP replies survived without duplication", "value": 600, "unit": "replies", "raw_token": "600" }
+      ],
+      "diff_excerpt": "const earlier = (await tx.query(`SELECT worker_id, fingerprint, receipt FROM actions WHERE id = $1`, [action.id])).rows[0]\nif (earlier) {\n  if (earlier.worker_id !== worker.id || !print.equals(earlier.fingerprint)) {\n    throw new Refusal('key_reused', 'This id was already used for a different record')\n  }\n  return earlier.receipt as Receipt\n}\n...\nif (action.seq !== expected) {\n  throw new Refusal('out_of_order', `Record ${expected} of this stop has to come first`, { expectedSeq: expected })\n}",
+      "excerpt_source": {
+        "kind": "file",
+        "path": "apps/web/src/server/work.ts",
+        "url": "https://github.com/atokim4/field-route/blob/182447a4a3668e606d319955dfcdf73c7305a7b8/apps/web/src/server/work.ts#L36-L52"
+      },
+      "evidence_links": [
+        { "kind": "github_repo", "title": "atokim4/field-route", "url": "https://github.com/atokim4/field-route" },
+        { "kind": "github_commit", "title": "Commit 182447a4a3", "url": "https://github.com/atokim4/field-route/commit/182447a4a3" }
+      ]
+    },
+    {
+      "id": "ghsa-nextidp-dot-segment-redirect",
+      "date": "2026-12-25",
+      "quarter": "2026-Q4",
+      "month": "2026-12",
+      "kind": "advisory",
+      "failure_mode": "security_disclosure",
+      "title": "GHSA-5v47-8g5f-9wqx: dot-segment returnTo bypassed pre-normalization // check in nextidp",
+      "repo": "sajanv88/next-identity-server",
+      "commit_sha": "b8ba2ed4a1",
+      "stacks": ["TypeScript", "Python", "Next.js", "OIDC", "URL Parsing"],
+      "hypothesis": "Checking returnTo for a leading double slash before passing it to new URL(value, PLACEHOLDER) and verifying url.origin === PLACEHOLDER appeared sufficient to block off-site post-login redirects.",
+      "what_broke": "new URL('/.//evil.example/login', PLACEHOLDER) keeps the placeholder origin while normalizing url.pathname into '//evil.example/login'. Because safePath() checked for a leading '//' only before normalization, '/.//evil.example/login', '/a/..//evil.example/login', and (on npm) '/%2e%2e//evil.example/login' returned '//evil.example/login', which new URL(flow.returnTo, appUrl) resolved as https://evil.example/login right after sign-in.",
+      "fix_summary": "Reported with a reproduction that needs no server; the maintainer published GHSA-5v47-8g5f-9wqx (Moderate, crediting atokim4 as reporter) and listed fixes in nextidp npm 0.8.1, PyPI 0.5.1, and NuGet NextIdp.AspNetCore 0.2.1. The npm fix re-checks path.startsWith('//') after URL normalization.",
+      "honest_limits": "The linked commit covers the npm package only. No public source records a re-test of the released npm 0.8.1 and PyPI 0.5.1 packages, and NuGet 0.2.1 was not re-tested either.",
+      "verified_metrics": [
+        { "label": "Patched package ecosystems (npm 0.8.1, PyPI 0.5.1, NuGet 0.2.1)", "value": 3, "unit": "ecosystems", "raw_token": "3" },
+        { "label": "Dot-segment bypass vectors added to regression test", "value": 3, "unit": "vectors", "raw_token": "3" }
+      ],
+      "diff_excerpt": "     const url = new URL(value, PLACEHOLDER);\n     if (url.origin !== PLACEHOLDER) return undefined;\n-    return `${url.pathname}${url.search}${url.hash}`;\n+    // Checked again once normalised: `/.//host` and `/a/..//host` become `//host` here.\n+    const path = `${url.pathname}${url.search}${url.hash}`;\n+    return path.startsWith(\"//\") ? undefined : path;",
+      "excerpt_source": {
+        "kind": "commit_diff",
+        "path": "packages/nextidp/src/return-path.ts",
+        "url": "https://github.com/sajanv88/next-identity-server/commit/b8ba2ed4a1a64a27f3140fe77b7e958b2fff6d92"
+      },
+      "evidence_links": [
+        { "kind": "github_advisory", "title": "GHSA-5v47-8g5f-9wqx on sajanv88/next-identity-server", "url": "https://github.com/sajanv88/next-identity-server/security/advisories/GHSA-5v47-8g5f-9wqx" },
+        { "kind": "github_commit", "title": "Patch commit b8ba2ed4a1", "url": "https://github.com/sajanv88/next-identity-server/commit/b8ba2ed4a1a64a27f3140fe77b7e958b2fff6d92" }
+      ]
+    },
+    {
+      "id": "whatsapp-4b-tool-guardrails",
+      "date": "2026-12-25",
+      "quarter": "2026-Q4",
+      "month": "2026-12",
+      "kind": "autopsy",
+      "failure_mode": "agent_trace_bug",
+      "title": "WhatsApp booking bot passed 84 unit tests, then booked 0 of 12 on Qwen3-4B and invented confirmation IDs",
+      "repo": "atokim4/whatsapp-ai-receptionist",
+      "commit_sha": "654879b32c",
+      "stacks": ["TypeScript", "Node.js", "llama.cpp", "SQLite", "WhatsApp Cloud API"],
+      "hypothesis": "Passing 84 unit tests with 6 schema-validated tools meant a clinic WhatsApp assistant could safely run against a small local 4B model.",
+      "what_broke": "On Qwen3-4B (Q4_K_M, CPU), bookings dropped to 0 of 12 (18 of 44 scripted chats right): the model appended ':00' seconds ('2027-01-12T11:00:00') that the strict validator rejected on all 21 booking calls, and in 8 of 44 chats the model invented fake booking numbers anyway. Relaxing ':00' allowed a prompt-injection chat to book 2 unauthorized slots (the strict format check had been blocking it by accident), and a first server-side YES step got only 1 of 12 bookings on a new set of chats, mostly because the model asked for YES in prose before calling the tool.",
+      "fix_summary": "Moved safety into deterministic server guardrails: accepted ':00' seconds and time zone offsets on real calendar dates, triggered pre-model staff handoff on pain/refund/human keywords, accepted YES when the prior bot message already read back that slot's time, and replaced any reply containing an unverified booking ID with actual database bookings. On 55 chats written and frozen by a separate AI agent before the fixed version ran, whole-chat accuracy rose from 22/55 to 46/55 (bookings 0/12 to 9/12, chats with a fake booking ID 12 to 0).",
+      "honest_limits": "One run with one seed. Multi-turn rescheduling remained 0 of 4 (in one chat the per-phone booking cap refused the new slot and the bot still cancelled the old one), median reply time rose from 13.7 to 20.3 seconds on a shared CPU, and WhatsApp sending was mocked.",
+      "verified_metrics": [
+        { "label": "Unit tests passing before 4B model replay", "value": 84, "unit": "tests", "raw_token": "84" },
+        { "label": "Initial bookings succeeded on Qwen3-4B", "value": 0, "unit": "bookings", "raw_token": "0 of 12" },
+        { "label": "Held-out chats completely right before the fix", "value": 22, "unit": "chats", "raw_token": "22/55" },
+        { "label": "Held-out chats completely right after the server guardrails", "value": 46, "unit": "chats", "raw_token": "46/55" },
+        { "label": "Held-out chats with a made-up booking number after the fix", "value": 0, "unit": "chats", "raw_token": "0" }
+      ],
+      "diff_excerpt": "const allowed = new Set([...toolIds, ...store.bookingIdsFor(waId)]);\nfor (const m of store.recentMessages(waId, this.deps.now().getTime() - SERVICE_WINDOW_MS, HISTORY_LIMIT)) {\n  if (m.role === \"user\") for (const n of quotedBookingNumbers(m.body)) allowed.add(n);\n}\nconst unknown = quoted.filter((n) => !allowed.has(n));\nif (unknown.length === 0) return reply;\nthis.deps.logger.warn(\"reply quoted unknown booking numbers; replaced\", { from: maskPhone(waId), count: unknown.length });\nreturn bookingsSummary(this.deps.clinic, this.deps.bookings.upcomingFor(waId), lang);",
+      "excerpt_source": {
+        "kind": "file",
+        "path": "src/receptionist.ts",
+        "url": "https://github.com/atokim4/whatsapp-ai-receptionist/blob/654879b32cfe99ebf4d08fc1bfc7c5e4d25c22ae/src/receptionist.ts#L231-L238"
+      },
+      "evidence_links": [
+        { "kind": "github_repo", "title": "atokim4/whatsapp-ai-receptionist", "url": "https://github.com/atokim4/whatsapp-ai-receptionist" },
+        { "kind": "github_commit", "title": "Commit 654879b32c", "url": "https://github.com/atokim4/whatsapp-ai-receptionist/commit/654879b32c" },
+        { "kind": "devto_article", "title": "My WhatsApp bot passed 84 unit tests, then booked 0 of 12 on a small model", "url": "https://dev.to/sunnatulla_dev/my-whatsapp-bot-passed-84-unit-tests-then-booked-0-of-12-on-a-small-model-2782" }
+      ]
+    },
+    {
+      "id": "volatility-nodejs-v8-forensics",
+      "date": "2026-12-24",
+      "quarter": "2026-Q4",
+      "month": "2026-12",
+      "kind": "investigation",
+      "failure_mode": "security_disclosure",
+      "title": "Recovering 1,163 of 1,163 app scripts from Node.js processes in Linux RAM images via V8 MetaMap traversal",
+      "repo": "atokim4/volatility-nodejs",
+      "commit_sha": "0a26e136f4",
+      "stacks": ["Python", "Volatility 3", "Node.js", "V8 Internals", "Linux Kernel"],
+      "hypothesis": "Walking V8's self-referential MetaMap to Script heap objects and diffing against container overlayfs page caches could recover fileless eval/vm/data: payloads that raw string carving cannot attribute.",
+      "what_broke": "Plain printable-string carving is a strong baseline: across 4 Node.js RAM images, 291 of 308 app scripts equal one run of printable text. But they sit among about 2,100 to 2,600 runs that look like code, with no script name, origin or eval parent, so nothing shows which script made which, or that a script only borrows the path of a real file.",
+      "fix_summary": "Built Volatility 3 plugins (linux.nodejs_info, linux.nodejs_scripts, linux.nodejs_packages) that read v8dbg_* heap layout constants and follow process mounts and overlayfs layers in the kernel page cache. Recovered 1,163 of 1,163 app scripts by exact ID, length, and SHA-256 across 33 images without containers (Node 20, 22, 24 and 26, plus Debian's libnode.so), then 98 of 98 scripts and 88 of 88 page-cache checks across 4 images with two overlayfs containers each.",
+      "honest_limits": "The 1,163 count covers images where node itself was not swapped; with 11.6 MB of it in swap, 0 of 13 scripts came back. Linux x64 test guests by the plugin author only, no real incident. Docker itself was not tested, and credential masking is a pattern list that will miss some.",
+      "verified_metrics": [
+        { "label": "App scripts recovered exactly across 33 images without containers", "value": 1163, "unit": "scripts", "raw_token": "1,163 of 1,163" },
+        { "label": "Container overlayfs scripts recovered", "value": 98, "unit": "scripts", "raw_token": "98 of 98" },
+        { "label": "Container page-cache file comparisons exact", "value": 88, "unit": "comparisons", "raw_token": "88" },
+        { "label": "Code-like text runs around the scripts in plain string carving (upper figure)", "value": 2600, "unit": "fragments", "raw_token": "2,600" }
+      ],
+      "diff_excerpt": "\"\"\"Locates the MetaMap(s) and the Script map(s).\"\"\"\nfor base, data in self._blocks():\n    for i, word in enumerate(array.array(\"Q\", data)):\n        if word == base + i * 8 + 1:\n            if self._map_type(word - 1) == self.layout.type_map:\n                self.metamaps.append(word - 1)\nfor address, _ in self.references([m + 1 for m in self.metamaps]):\n    if self._map_type(address) == self.layout.type_script:",
+      "excerpt_source": {
+        "kind": "file",
+        "path": "plugins/nodejs_v8/heap.py",
+        "url": "https://github.com/atokim4/volatility-nodejs/blob/0a26e136f4c96d55ee5a7a56f98b1a478ba0d8b3/plugins/nodejs_v8/heap.py#L127-L134"
+      },
+      "evidence_links": [
+        { "kind": "github_repo", "title": "atokim4/volatility-nodejs", "url": "https://github.com/atokim4/volatility-nodejs" },
+        { "kind": "github_commit", "title": "Commit 0a26e136f4", "url": "https://github.com/atokim4/volatility-nodejs/commit/0a26e136f4" }
+      ]
+    },
+    {
+      "id": "mongo-srv-cve-override-trap",
+      "date": "2026-12-22",
+      "quarter": "2026-Q4",
+      "month": "2026-12",
+      "kind": "autopsy",
+      "failure_mode": "security_disclosure",
+      "title": "Overriding mongodb 7.10.1 alone under Mongoose 8 for CVE-2026-126837 failed 397 tests, 390 on a BSON version error",
+      "repo": "atokim4/mongo-srv-exit",
+      "commit_sha": "e12bf7733f",
+      "stacks": ["TypeScript", "Node.js", "MongoDB", "Mongoose", "DNS"],
+      "hypothesis": "Apps on Mongoose 8.24.15 (which pins vulnerable mongodb ~6.20.0 under GHSA-qmhq-mh7j-xr7c / CVE-2026-126837) might patch the DNS SRV redirect with a single package.json overrides entry for mongodb 7.10.1.",
+      "what_broke": "In a localhost SRV lab, drivers 6.20.0, 6.22.0, and 7.7.0 followed 3 of 3 crafted SRV records to a rogue server, while 7.8.0, 7.10.1 and 8.0.0 refused 3 of 3. Of 9,020,128 weekly Mongoose downloads, 64.2% were versions whose mongodb range resolves to a vulnerable driver. But overriding only mongodb@7.10.1 under Mongoose 8.24.15 aborted Mongoose's 4,185-test suite after 1,105 tests (709 passing, 397 failing): Mongoose keeps bson 6.x, and 390 of the failures are driver 7 rejecting its ObjectIds with Unsupported BSON version.",
+      "fix_summary": "Measured that overriding both mongodb@7.10.1 and bson@7.4.0 passes 4,133 Mongoose tests with 4 failures (6 on a replica set), and built mongo-srv-doctor plus mongoose9-codemod. Run read-only over 72 public Mongoose 8 repos (2,984 files), the codemod changed 59 files in 25 repos; no file gained a parse error, and a separate reviewer found 0 wrong among all 81 rewritten hunks.",
+      "honest_limits": "Localhost DNS stub and mongodb-memory-server only. The override numbers come from Mongoose's own test suite, not from a real app, and the TypeScript FilterQuery rename is not covered by the behavior run.",
+      "verified_metrics": [
+        { "label": "Weekly Mongoose npm downloads resolving to vulnerable driver", "value": 64.2, "unit": "%", "raw_token": "64.2%" },
+        { "label": "Mongoose tests failing when overriding mongodb 7.10.1 without bson 7.4.0", "value": 397, "unit": "tests", "raw_token": "397" },
+        { "label": "Mongoose tests passing when overriding both mongodb 7.10.1 and bson 7.4.0", "value": 4133, "unit": "tests", "raw_token": "4,133" },
+        { "label": "Codemod hunks reviewed with 0 found wrong across 72 public repos", "value": 81, "unit": "hunks", "raw_token": "81" }
+      ],
+      "diff_excerpt": "\"mongodb\": \"7.10.1\",\n\"bson_for_mongoose\": \"6.10.4\",\n\"replica_set\": false,\n\"tests_executed\": 1105,\n\"passes\": 709,\n\"failures\": 397,\n...\n    \"Unsupported BSON version, bson types must be from bson 7.x.x\",\n    390",
+      "excerpt_source": {
+        "kind": "file",
+        "path": "results/override-suite.json",
+        "url": "https://github.com/atokim4/mongo-srv-exit/blob/e12bf7733f697556e74d73a69042d3650ade9eb6/results/override-suite.json#L7-L19"
+      },
+      "evidence_links": [
+        { "kind": "github_repo", "title": "atokim4/mongo-srv-exit", "url": "https://github.com/atokim4/mongo-srv-exit" },
+        { "kind": "github_commit", "title": "Commit e12bf7733f", "url": "https://github.com/atokim4/mongo-srv-exit/commit/e12bf7733f" }
+      ]
+    },
+    {
+      "id": "speech-bridge-realtime-vad",
+      "date": "2026-12-20",
+      "quarter": "2026-Q4",
+      "month": "2026-12",
+      "kind": "autopsy",
+      "failure_mode": "api_sunset_trap",
+      "title": "Bridging OpenAI tts-1 and whisper-1 shutdowns when Realtime answers questions instead of reading them",
+      "repo": "atokim4/speech-bridge",
+      "commit_sha": "6d0c1bb731",
+      "stacks": ["TypeScript", "Node.js", "Cloudflare Workers", "WebSocket", "ONNX", "Audio DSP"],
+      "hypothesis": "Proxying retiring /v1/audio/speech (Jan 6, 2027) and /v1/audio/transcriptions verbose_json (Feb 26, 2027) to gpt-realtime-2.1-mini and gpt-transcribe would preserve legacy SDK contracts via a single OPENAI_BASE_URL swap.",
+      "what_broke": "Three contract gaps break naive proxying: gpt-realtime-2.1-mini is a conversational model that can answer an input question ('Can you hear me?') instead of reading it aloud, it lacks the legacy voices fable, nova and onyx, and its own speed stops at 1.5x instead of 4.0x. Meanwhile gpt-transcribe accepts only response_format json and answers verbose_json with HTTP 400, so srt, vtt and timestamp_granularities[] have no direct replacement.",
+      "fix_summary": "Added buffered transcript fidelity verification (retrying once when word error rate exceeds 0.34), response headers that name any substituted voice, WSOLA pitch-preserving time-stretch up to 4.0x, VAD pause segmentation with optional wav2vec2 ONNX CTC forced word alignment to reconstruct verbose_json/SRT/VTT, and upstream-first auto-cutover across a suite of 261 Vitest tests.",
+      "honest_limits": "Verified against local deterministic Realtime/transcribe stubs and locally synthesized audio rather than live paid OpenAI endpoints; how often the real model drifts from the text is unknown, and streamed speech cannot run the post-transcript WER retry.",
+      "verified_metrics": [
+        { "label": "Vitest tests in the suite", "value": 261, "unit": "tests", "raw_token": "261" },
+        { "label": "Realtime native speed ceiling before WSOLA stretch", "value": 1.5, "unit": "x", "raw_token": "1.5" },
+        { "label": "Legacy TTS speed ceiling kept via WSOLA", "value": 4, "unit": "x", "raw_token": "4.0" },
+        { "label": "Transcript word-error-rate retry threshold", "value": 0.34, "unit": "WER", "raw_token": "0.34" }
+      ],
+      "diff_excerpt": "const wer = wordErrorRate(text, transcript);\nif (fidelity && wer > fidelity.maxWer && attempt <= fidelity.retries) continue;\nfor (const pcm of held) if (pcm.length) options.onAudio(pcm);\nresults.push({ transcript, wer, attempts: attempt });",
+      "excerpt_source": {
+        "kind": "file",
+        "path": "src/realtime/session.ts",
+        "url": "https://github.com/atokim4/speech-bridge/blob/6d0c1bb731b0da5004b7ba59a423b8e8600ad5a9/src/realtime/session.ts#L289-L292"
+      },
+      "evidence_links": [
+        { "kind": "github_repo", "title": "atokim4/speech-bridge", "url": "https://github.com/atokim4/speech-bridge" },
+        { "kind": "github_commit", "title": "Commit 6d0c1bb731", "url": "https://github.com/atokim4/speech-bridge/commit/6d0c1bb731" }
+      ]
+    },
+    {
+      "id": "hono-zod-openapi-route-pr2297",
+      "date": "2026-12-20",
+      "quarter": "2026-Q4",
+      "month": "2026-12",
+      "kind": "oss_pr",
+      "failure_mode": "api_sunset_trap",
+      "title": "Merged honojs/middleware#2297: OpenAPIHono#route typed sub-apps too narrowly for type-aware lint",
+      "repo": "honojs/middleware",
+      "commit_sha": "7804f3515d",
+      "stacks": ["TypeScript", "Hono", "Zod", "OpenAPI"],
+      "hypothesis": "Mounting an OpenAPIHono sub-app that mixes .openapi() routes with chained .get() or .post() handlers via app.route('/api', subApp) should pass type-aware lint rules and preserve hc<typeof app> RPC types.",
+      "what_broke": "Chained .get() or .post() on OpenAPIHono returns HonoBase, whereas OpenAPIHono#route typed its app parameter as Hono<SubEnv, SubSchema, SubBasePath>. tsc accepted that structurally, but type-aware lint rules such as typescript/no-unsafe-class-instance-assignment flagged valid sub-apps.",
+      "fix_summary": "Changed the app parameter in both OpenAPIHono#route signatures in @hono/zod-openapi to HonoBase<SubEnv, SubSchema, SubBasePath>; the merged commit also adds a runtime test with expectTypeOf checks on the RPC client. Merged upstream in honojs/middleware#2297.",
+      "honest_limits": "A type-level change only: tsc already accepted the old signature, so the added test does not show the lint error, which was checked separately with oxlint in type-aware mode.",
+      "verified_metrics": [
+        { "label": "Upstream merged pull request number", "value": 2297, "unit": "PR", "raw_token": "#2297" },
+        { "label": "Signatures widened in OpenAPIHono#route", "value": 2, "unit": "signatures", "raw_token": "2" },
+        { "label": "hc RPC client methods type-checked in the new test", "value": 3, "unit": "methods", "raw_token": "3" }
+      ],
+      "diff_excerpt": "     path: SubPath,\n-    app: Hono<SubEnv, SubSchema, SubBasePath>\n+    app: HonoBase<SubEnv, SubSchema, SubBasePath>\n   ): OpenAPIHono<E, MergeSchemaPath<SubSchema, MergePath<BasePath, SubPath>> & S, BasePath>\n...\n     path: SubPath,\n-    app?: Hono<SubEnv, SubSchema, SubBasePath>\n+    app?: HonoBase<SubEnv, SubSchema, SubBasePath>\n   ): OpenAPIHono<E, MergeSchemaPath<SubSchema, MergePath<BasePath, SubPath>> & S, BasePath> {",
+      "excerpt_source": {
+        "kind": "commit_diff",
+        "path": "packages/zod-openapi/src/index.ts",
+        "url": "https://github.com/honojs/middleware/commit/7804f3515d3b61c261984cad760fe1d89257d927"
+      },
+      "evidence_links": [
+        { "kind": "github_pr", "title": "honojs/middleware#2297", "url": "https://github.com/honojs/middleware/pull/2297" },
+        { "kind": "github_commit", "title": "Merge commit 7804f3515d", "url": "https://github.com/honojs/middleware/commit/7804f3515d3b61c261984cad760fe1d89257d927" }
+      ]
+    },
+    {
+      "id": "sentry-4b-agent-trace-9bugs",
+      "date": "2026-12-19",
+      "quarter": "2026-Q4",
+      "month": "2026-12",
+      "kind": "autopsy",
+      "failure_mode": "agent_trace_bug",
+      "title": "Tracing a coding agent with manual Sentry gen_ai spans on 3B and 4B models exposed 9 agent, tool and proof-gate bugs",
+      "repo": "atokim4/shutdown-fixer",
+      "commit_sha": "586bfedc09",
+      "stacks": ["TypeScript", "Node.js", "Sentry OpenTelemetry", "llama.cpp"],
+      "hypothesis": "Wrapping our deterministic API-retirement proof gate around a local 3B/4B coding model would guarantee that any emitted PATCH.diff actually passed post-shutdown contract verification.",
+      "what_broke": "Manual @sentry/node 11.28.0 gen_ai.* span waterfalls on Qwen2.5-Coder-3B and Qwen3-4B exposed 9 bugs, 4 of them inside our own tools and proof gate. Among the 9: one timed-out request retried for 483 seconds; apply_patch failed 2 of 2 unified diffs; 4 repeated edit_file insertions corrupted JSON; the call-site probe resolved engine.model to an unrelated gpt-5.6-sol field; the gate certified Python temperature=None as 'removed' even though the SDK serializes explicit None as JSON null; and PATCH.diff shipped an edit the re-proof gate had just rejected. Separately from the 9 bugs, one 4B run re-sent its context until prompts reached 28:1 (32,271 input vs 1,135 output tokens, with 78% of output characters spent on narration).",
+      "fix_summary": "Stopped retrying local CPU timeouts, added a guarded edit_file tool (refusing duplicate insertions, broken JSON, and files whose original findings already pass), made the contract probe send explicit nulls, and kept files without a proven finding out of PATCH.diff, with the suite at 446 tests.",
+      "honest_limits": "Local CPU runs used 3B and 4B quantized GGUF models on a single golden case (openworker) inside a 6 GiB container, where a 7B model took 177.5 seconds for a 22-token answer before the server died. Whether the real Anthropic API rejects a null temperature was not verified.",
+      "verified_metrics": [
+        { "label": "Agent loop and proof-gate bugs uncovered via OTel spans", "value": 9, "unit": "bugs", "raw_token": "9" },
+        { "label": "Worst single chat span retry stall before timeout fix", "value": 483, "unit": "seconds", "raw_token": "483 seconds" },
+        { "label": "Prompt tokens sent in one 4B run for 1,135 output tokens", "value": 32271, "unit": "tokens", "raw_token": "32,271" },
+        { "label": "Share of 4B output characters spent on prose narration", "value": 78, "unit": "%", "raw_token": "78%" },
+        { "label": "Tests in the suite after the fixes", "value": 446, "unit": "tests", "raw_token": "446" }
+      ],
+      "diff_excerpt": "// `temperature=None` is not a removal: the SDK sends null, so the key is still on the wire.\nif (v !== undefined) body[p] = v;\nelse if (site.unresolved.includes(p)) body[p] = 0.5;\nelse if (site.nulls.includes(p)) body[p] = null;",
+      "excerpt_source": {
+        "kind": "file",
+        "path": "src/proof/probe.ts",
+        "url": "https://github.com/atokim4/shutdown-fixer/blob/586bfedc0935f7a1d140f0ad60e00ee161345c55/src/proof/probe.ts#L109-L112"
+      },
+      "evidence_links": [
+        { "kind": "github_repo", "title": "atokim4/shutdown-fixer", "url": "https://github.com/atokim4/shutdown-fixer" },
+        { "kind": "github_commit", "title": "Commit 586bfedc09", "url": "https://github.com/atokim4/shutdown-fixer/commit/586bfedc09" },
+        { "kind": "devto_article", "title": "9 bugs in my coding agent that only showed up when I traced it on a 4B model", "url": "https://dev.to/sunnatulla_dev/9-bugs-in-my-coding-agent-that-only-showed-up-when-i-traced-it-on-a-4b-model-4c0m" }
+      ]
+    },
+    {
+      "id": "shopify-expiring-token-race",
+      "date": "2026-12-18",
+      "quarter": "2026-Q4",
+      "month": "2026-12",
+      "kind": "autopsy",
+      "failure_mode": "concurrency_locks",
+      "title": "Shopify 1-hour offline tokens: 100/100 concurrent runs sent a duplicate refresh without a per-shop lease",
+      "repo": "atokim4/shopify-token-codemod",
+      "commit_sha": "12cb511e2a",
+      "stacks": ["TypeScript", "Shopify", "Prisma", "PostgreSQL", "Redis", "ts-morph"],
+      "hypothesis": "Turning on future.expiringOfflineAccessTokens in a public Shopify Remix/React Router app would handle 1-hour offline token refresh automatically across admin routes, webhooks, and cron jobs.",
+      "what_broke": "Two problems showed up. In a source review of 160 open-source Shopify apps, 7 of the 88 apps already on expiring tokens in the active group of 100 call the Admin API with a token they read from the database themselves, a read that does not trigger the SDK's refresh. And @shopify/shopify-app-react-router 4.0.6 has no per-shop lock around refresh: against a stub with strict single-use rotation, 2 simultaneous admin calls caused a duplicate refresh in 100 of 100 runs (100 of 200 callers failed), and 5 simultaneous calls failed 400 of 500 callers with invalid_grant. In a fixture app with an expired token, both problems together failed 70 of 80 mixed calls.",
+      "fix_summary": "Built shopify-token-codemod (puts ensureFreshOfflineToken before raw Prisma session reads and left route and helper code alone in 7 look-alike apps) and zero-dependency shopify-token-lease (withRefreshLease over Prisma, Postgres, or Redis). With the lease, duplicate refreshes were 0 of 100 runs and no caller failed in all 6 race scenarios; the fixture app went to 0 of 80 failed calls.",
+      "honest_limits": "Measured against a local OAuth token stub with strict single-use rotation. That is a model: Shopify's docs say a used refresh token stays valid until the newer one is used, so real failures may be rarer. The app review was code reading only and covers apps that kept the template README.",
+      "verified_metrics": [
+        { "label": "Open-source Shopify apps audited before deadline", "value": 160, "unit": "apps", "raw_token": "160" },
+        { "label": "Runs with a duplicate refresh on the stock SDK, 2 callers at once", "value": 100, "unit": "runs", "raw_token": "100/100" },
+        { "label": "Failed callers out of 500 with the lease, 5 callers at once", "value": 0, "unit": "callers", "raw_token": "0/500" },
+        { "label": "Failed mixed calls before codemod (out of 80)", "value": 70, "unit": "calls", "raw_token": "70/80" },
+        { "label": "Failed mixed calls after codemod and lease (out of 80)", "value": 0, "unit": "calls", "raw_token": "0/80" }
+      ],
+      "diff_excerpt": "const holder = randomUUID();\nif (await lease.tryAcquire(shop, holder, leaseTtlMs)) {\n  try {\n    return await refreshUnderLease(token);\n  } finally {\n    await lease.release(shop, holder);\n  }\n}",
+      "excerpt_source": {
+        "kind": "file",
+        "path": "packages/lease/src/keeper.ts",
+        "url": "https://github.com/atokim4/shopify-token-codemod/blob/12cb511e2aa96a53c5fc4e0fa5acbce83c1d6a00/packages/lease/src/keeper.ts#L179-L186"
+      },
+      "evidence_links": [
+        { "kind": "github_repo", "title": "atokim4/shopify-token-codemod", "url": "https://github.com/atokim4/shopify-token-codemod" },
+        { "kind": "github_commit", "title": "Commit 12cb511e2a", "url": "https://github.com/atokim4/shopify-token-codemod/commit/12cb511e2a" },
+        { "kind": "devto_article", "title": "I read 160 open-source Shopify apps before the expiring token deadline. The flag is fine, the cron jobs aren't", "url": "https://dev.to/sunnatulla_dev/i-read-160-open-source-shopify-apps-before-the-expiring-token-deadline-the-flag-is-fine-the-cron-98g" }
+      ]
+    },
+    {
+      "id": "pgvector-small-tenant-recall",
+      "date": "2026-11-17",
+      "quarter": "2026-Q4",
+      "month": "2026-11",
+      "kind": "investigation",
+      "failure_mode": "passed_local_died_prod",
+      "title": "Filtered pgvector HNSW returned 0 rows on 90% of 1-row tenant queries, and prepared statements spread it to plain columns",
+      "repo": "atokim4/pgvector-tenant-recall",
+      "commit_sha": "fd52b3f048",
+      "stacks": ["PostgreSQL", "pgvector", "Python", "RAG"],
+      "hypothesis": "A shared 200,000-row multi-tenant pgvector HNSW table with 0.91-0.92 unfiltered recall@10 would retrieve chunks reliably when filtered by tenant user_id in WHERE clauses.",
+      "what_broke": "Default HNSW (ef_search = 40) fetches 40 global nearest neighbors before Postgres applies the tenant filter. The store code of 12 framework projects was read and the SQL of the 10 that search through HNSW was replayed on PostgreSQL 17.12 + pgvector 0.8.7. With the tenant in JSONB metadata, 1-row tenants got 0.10 recall@10 (90% of queries returned 0 rows, in 1.2 ms with no error) and 10-row tenants got 0.08 (67% empty). A plain tenant_id column without a B-tree index gave 1.00 recall for small tenants until statements were prepared: Postgres plans a prepared statement 5 times with real values, then switched to a generic HNSW plan here, and recall dropped to the same 0.10 / 0.08.",
+      "fix_summary": "Under the generic plan, a B-tree index on the tenant key gave 1.00 recall@10 for every tenant size, at 0.15 ms p50 for small tenants and 5.4 ms for 10,000-row tenants. pgvector's hnsw.iterative_scan = relaxed_order raised 1/10/100-row recall to 0.52 / 0.59 / 1.00 (0.87 / 0.84 / 1.00 with max_scan_tuples = 100000).",
+      "honest_limits": "The headline numbers come from 200,000 synthetic 128-dim vectors on one machine, as the mean of 3 HNSW index builds. On 50,000 rows of real Wikipedia text the loss moved to mid-size tenants (0.23 recall for 100 rows, 0.22 for 1,000 rows), while 1-row tenants got 0.87.",
+      "verified_metrics": [
+        { "label": "Total vectors in shared multi-tenant benchmark table", "value": 200000, "unit": "rows", "raw_token": "200,000" },
+        { "label": "1-row tenant recall@10 under default HNSW ef_search=40", "value": 0.1, "unit": "recall@10", "raw_token": "0.10" },
+        { "label": "1-row tenant queries returning 0 rows silently", "value": 90, "unit": "%", "raw_token": "90%" },
+        { "label": "Custom plans before Postgres may switch to a generic plan", "value": 5, "unit": "plans", "raw_token": "5" },
+        { "label": "Small-tenant recall@10 with B-tree index on tenant key", "value": 1, "unit": "recall@10", "raw_token": "1.00" },
+        { "label": "Small-tenant p50 latency with B-tree tenant index", "value": 0.15, "unit": "ms", "raw_token": "0.15 ms" }
+      ],
+      "diff_excerpt": "def add_btree(conn: psycopg.Connection) -> dict[str, float]:\n    conn.execute(\"DROP INDEX IF EXISTS items_tenant\")\n    conn.execute(\"DROP INDEX IF EXISTS items_user\")\n    secs = _timed(conn, \"CREATE INDEX items_tenant ON items (tenant_id)\")\n    # an expression index also makes ANALYZE collect stats on metadata->>'user_id'\n    expr = _timed(conn, \"CREATE INDEX items_user ON items ((metadata->>'user_id'))\")\n    conn.execute(\"ANALYZE items\")\n    return {\"btree_build_s\": secs, \"expr_btree_build_s\": expr}",
+      "excerpt_source": {
+        "kind": "file",
+        "path": "ptr/db.py",
+        "url": "https://github.com/atokim4/pgvector-tenant-recall/blob/fd52b3f048201b27ea923f5d0f14730ea22685ee/ptr/db.py#L98-L105"
+      },
+      "evidence_links": [
+        { "kind": "github_repo", "title": "atokim4/pgvector-tenant-recall", "url": "https://github.com/atokim4/pgvector-tenant-recall" },
+        { "kind": "github_commit", "title": "Commit fd52b3f048", "url": "https://github.com/atokim4/pgvector-tenant-recall/commit/fd52b3f048" },
+        { "kind": "devto_article", "title": "Your RAG app forgets small customers: I measured filtered pgvector search in 12 framework stores", "url": "https://dev.to/sunnatulla_dev/your-rag-app-forgets-small-customers-i-measured-filtered-pgvector-search-in-12-framework-stores-3h5g" }
+      ]
+    }
+  ]
+}
